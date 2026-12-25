@@ -1,0 +1,30 @@
+# Secrets — never commit real credentials
+.env
+.env.local
+*.key
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Kerness runtime artifacts
+memory.md
+logs/
+session*.json
+
+# Media and generated output (test clips are large; keep the scripts)
+tmp/
+*.srt
+*.ass
+*.wav
+*.mp4
+test/
+

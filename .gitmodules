@@ -1,0 +1,3 @@
+[submodule "vendor/kerness"]
+	path = vendor/kerness
+	url = https://github.com/xwings/kerness.git
