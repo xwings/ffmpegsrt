@@ -25,7 +25,7 @@ Status: `done`. Evidence: `TestTimestamps`, `TestSrtIO`, `TestCueDisplay`, `Test
 | `ffmpegsrt/sound.py:22,37` `_WRAPPED_RE`, `_NOTES_RE` | `[..]`, `(..)`, `（..）`, `【..】`, `*..*`, and `♪` with no words. |
 | `ffmpegsrt/sound.py:46` `_CRY_RE` | Cries, gasps and laughs spelled as they sound: English, Japanese, Chinese, Korean. |
 | `ffmpegsrt/sound.py:74` `detect`, `:104` `strip_brackets`, `:114` `classify` | Whole-cue detection, unwrapping a returned label, marking cues in place. |
-| `test/test_units.py:28-230` | The five test classes named above. |
+| `test/test_units.py:30-232` | The five test classes named above. |
 
 ## Local Conventions
 
@@ -59,7 +59,7 @@ Incoming: [CLI](cli.md) (`read_srt`, `shift_and_clip`, `classify`, `write_srt`),
 ## Verification
 
 ```sh
-python3 test/test_units.py                                                              # 26 of 60 tests are here
+python3 test/test_units.py                                                              # 26 of 62 tests are here
 python3 -c "from ffmpegsrt import sound; print(sound.detect('(crying)'))"               # crying
 python3 -c "from ffmpegsrt import sound; print(sound.detect('Ouch!'))"                  # Ouch
 python3 -c "from ffmpegsrt import sound; print(sound.detect('[Music] I cannot wait'))"  # None

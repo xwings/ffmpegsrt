@@ -14,6 +14,18 @@ from ffmpegsrt.errors import FfmpegSrtError
 #: libass default (DejaVu) does not — Chinese would render as tofu boxes.
 DEFAULT_FONT = "Droid Sans Fallback"
 
+#: NVIDIA's HEVC encoder, set up to match x265. ``constqp`` rather than the
+#: usual ``vbr -cq``, which the driver silently holds to about 10 Mb/s at 1080p
+#: whatever the CQ, starving a grainy film. At 1080p its QP also lands where
+#: x265's CRF of the same number does, so one ``--crf`` serves both. p4 because
+#: p5 to p7 take longer and look the same.
+_NVENC = [
+    "-c:v", "hevc_nvenc",
+    "-preset", "p4",
+    "-rc", "constqp",
+    "-pix_fmt", "p010le",
+]
+
 
 class MediaError(FfmpegSrtError):
     """An ffmpeg/ffprobe invocation failed or the file is unusable."""
@@ -227,6 +239,37 @@ def build_force_style(
     )
 
 
+def gpu_problem(video: str | Path) -> str | None:
+    """Say why the GPU cannot encode *video*, or return ``None`` if it can.
+
+    Encoding one frame takes half a second and catches everything that can be
+    missing: an ffmpeg built without NVENC, no driver, a card that predates
+    10-bit HEVC, a picture size the encoder refuses.
+
+    A film with a damaged opening must not fail it, hence ``-max_error_rate``:
+    ffmpeg otherwise gives up when most of what it has decoded so far is bad.
+    """
+    try:
+        _run(
+            [
+                # NVENC gives some of its reasons only as warnings.
+                "ffmpeg", "-v", "warning",
+                "-i", str(video),
+                "-an", "-frames:v", "1",
+                "-max_error_rate", "1",
+                *_NVENC,
+                "-f", "null", "-",
+            ],
+            what="encoding a test frame",
+        )
+    except MediaError as exc:
+        # The first line naming the encoder is the cause; the rest is fallout.
+        lines = str(exc).splitlines()
+        cause = next((line for line in lines if "nvenc" in line), lines[0])
+        return cause.split("] ", 1)[-1].rstrip(":")
+    return None
+
+
 def burn_in(
     video: str | Path,
     subtitles: str | Path,
@@ -236,6 +279,7 @@ def burn_in(
     font_size: int = 20,
     crf: int = 20,
     preset: str = "medium",
+    gpu: bool = False,
     fontsdir: str | Path | None = None,
 ) -> Path:
     """Render *subtitles* into *video*, writing *dest*.
@@ -247,6 +291,11 @@ def burn_in(
     bitrates and keep the anti-aliased subtitle edges from banding against a
     dark background.  ``-tag:v hvc1`` is what makes the mp4 playable in
     QuickTime and on Apple hardware; ffmpeg's default ``hev1`` tag is not.
+
+    With *gpu* the encoder is NVENC instead of x265, and *preset*, which is an
+    x265 name, is not used. Ask :func:`gpu_problem` first. Decoding and drawing
+    the subtitles stay on the CPU: libass has no GPU version, and decoding on
+    the GPU made the whole run no faster, even in 4K.
     """
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -257,14 +306,21 @@ def burn_in(
     if fontsdir:
         vf += f":fontsdir='{escape_filter_path(Path(fontsdir).resolve())}'"
 
+    if gpu:
+        encoder = [*_NVENC, "-qp", str(crf)]
+    else:
+        encoder = [
+            "-c:v", "libx265",
+            "-preset", preset,
+            "-crf", str(crf),
+            "-pix_fmt", "yuv420p10le",
+        ]
+
     cmd = [
         "ffmpeg", "-y", "-v", "error", "-stats",
         "-i", str(video),
         "-vf", vf,
-        "-c:v", "libx265",
-        "-preset", preset,
-        "-crf", str(crf),
-        "-pix_fmt", "yuv420p10le",
+        *encoder,
         "-tag:v", "hvc1",
         "-c:a", "copy",
         "-movflags", "+faststart",

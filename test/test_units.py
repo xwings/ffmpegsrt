@@ -9,10 +9,12 @@ Run either way::
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -418,6 +420,23 @@ class TestTranscribe(unittest.TestCase):
                          [" -(", "#"])
         self.assertFalse(options["vad_filter"])
 
+    @unittest.skipUnless(
+        importlib.util.find_spec("faster_whisper"), "faster-whisper is not installed"
+    )
+    def test_installed_faster_whisper_reads_the_audio(self):
+        # Regression: PyAV 19 dropped an argument faster-whisper 1.2.1 passes,
+        # so a fresh install loaded the model and then died opening the file.
+        from faster_whisper import decode_audio
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "audio.wav")
+            with wave.open(path, "wb") as wav:   # the format extract_audio writes
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(bytes(2 * 16000))
+            self.assertEqual(len(decode_audio(path)), 16000)
+
 
 class TestLanguages(unittest.TestCase):
     def test_bare_zh_is_simplified(self):
@@ -587,14 +606,74 @@ class TestMediaHelpers(unittest.TestCase):
                         tmp / "in.mp4", tmp / "in.srt", tmp / "out.mp4"
                     )
                 ),
+                "burn_in on the gpu": self._capture_ffmpeg(
+                    lambda: media.burn_in(
+                        tmp / "in.mp4", tmp / "in.srt", tmp / "out.mp4", gpu=True
+                    )
+                ),
             }
 
         for what, cmd in commands.items():
+            encoder, pix_fmt = (
+                ("hevc_nvenc", "p010le") if "gpu" in what
+                else ("libx265", "yuv420p10le")
+            )
             with self.subTest(what):
                 self.assertNotIn("libx264", cmd)
-                self.assertEqual(cmd[cmd.index("-c:v") + 1], "libx265")
-                self.assertEqual(cmd[cmd.index("-pix_fmt") + 1], "yuv420p10le")
+                self.assertEqual(cmd[cmd.index("-c:v") + 1], encoder)
+                self.assertEqual(cmd[cmd.index("-pix_fmt") + 1], pix_fmt)
                 self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+
+    def test_burn_in_uses_the_gpu_unless_it_cannot_encode(self):
+        # ffmpeg 7.1 on a machine without the driver, given a damaged film.
+        no_driver = (
+            "[h264 @ 0x5bdb877a1900] Error splitting the input into NAL units.\n"
+            "[hevc_nvenc @ 0x5b329094e800] Cannot load libcuda.so.1\n"
+            "[vost#0:0/hevc_nvenc @ 0x5b3290955b80] Error while opening encoder\n"
+        )
+        movie = media.MediaInfo(
+            Path("movie.mp4"), 1.0, True, media.AudioStream(1, "aac", 2, 48000)
+        )
+        for stderr, encoder, quality, note in (
+            ("", "hevc_nvenc", "-qp", "note: --preset only applies to x265"),
+            (no_driver, "libx265", "-crf", "GPU not used: Cannot load libcuda.so.1"),
+        ):
+            with self.subTest(encoder), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out.mp4"
+                cues = srt.write_srt([Cue(0, 1, "hello")], Path(tmp) / "in.srt")
+                commands = []
+
+                def fake_run(cmd, **_):
+                    commands.append(cmd)
+                    if cmd[-1] == str(out):
+                        out.write_bytes(b"x")
+                        return SimpleNamespace(returncode=0, stderr="")
+                    return SimpleNamespace(returncode=bool(stderr), stderr=stderr)
+
+                with (
+                    mock.patch.object(media.subprocess, "run", fake_run),
+                    mock.patch.object(media, "require_tools"),
+                    mock.patch.object(media, "probe", return_value=movie),
+                    mock.patch.object(cli, "_log") as log,
+                ):
+                    code = cli.main([
+                        "-i", "movie.mp4", "--srt-in", str(cues),
+                        "-b", "-o", str(out), "--crf", "23", "--preset", "slow",
+                    ])
+
+                self.assertEqual(code, 0)
+                check, burn = commands
+                self.assertIn("hevc_nvenc", check)
+                # A damaged opening is not the GPU's fault, and NVENC gives
+                # some of its reasons only as warnings.
+                self.assertEqual(check[check.index("-max_error_rate") + 1], "1")
+                self.assertEqual(check[check.index("-v") + 1], "warning")
+
+                self.assertEqual(burn[burn.index("-c:v") + 1], encoder)
+                self.assertEqual(burn[burn.index(quality) + 1], "23")
+                # NVENC has a "slow" of its own, so it would not complain.
+                self.assertEqual("slow" in burn, encoder == "libx265")
+                self.assertIn(" " * 11 + note, [c.args[0] for c in log.mock_calls])
 
 
 class TestKernessCheck(unittest.TestCase):

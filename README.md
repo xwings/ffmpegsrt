@@ -28,8 +28,9 @@ pip install ./vendor/kerness/bindings/python
 
 Already cloned without `--recursive`? `git submodule update --init --recursive`.
 
-After a `git pull`, run that and the last `pip install` line again. pip installs a copy
-of kerness, so the old build stays in place until you rebuild it.
+After a `git pull`, run that and both `pip install` lines again. The requirements may have
+changed, and pip installs a copy of kerness, so the old build stays in place until you
+rebuild it.
 
 Kerness is Rust, so that last line compiles an extension module and needs a Rust
 toolchain (rustc 1.88+) from [rustup.rs](https://rustup.rs). It is only needed for
@@ -48,7 +49,11 @@ something you have installed.
 
 ### GPU (optional)
 
-To run speech recognition on an NVIDIA GPU with `--device cuda`, install the CUDA 12
+Burn-in uses an NVIDIA GPU automatically. That needs only the driver and an ffmpeg with
+NVENC (`ffmpeg -encoders | grep hevc_nvenc`). Without them the CPU does the encoding, and
+the line under `burn-in` says why.
+
+To run speech recognition on the GPU as well, with `--device cuda`, install the CUDA 12
 runtime libraries. These are **separate from the driver**, and CTranslate2 will not
 find them otherwise:
 
@@ -160,9 +165,23 @@ write down gets no tag.
 `--vad` removes non-speech before Whisper decodes it. That is up to three times faster on
 a film with little talking, but most sounds go with it, and so do lines spoken over music.
 
-**Encoding** — burn-in writes 10-bit HEVC (`libx265`, `yuv420p10le`, tagged `hvc1`
-so Apple players accept it). `--start` / `--duration` to process a slice, `--font`,
-`--font-size`, `--crf`, `--preset`, `--keep-temp`.
+**Encoding** — burn-in writes 10-bit HEVC (`yuv420p10le`, tagged `hvc1` so Apple players
+accept it), with NVENC on an NVIDIA GPU or `libx265` on the CPU. `--start` / `--duration`
+to process a slice, `--font`, `--font-size`, `--crf`, `--preset`, `--keep-temp`.
+
+At 1080p, `--crf` gives about the same picture on both. The GPU is several times faster,
+and its files are usually 5 to 25% larger. Low-resolution footage can come out softer on
+the GPU; lower `--crf` by 3 or 4 there. `--preset` is an x265 setting and does nothing on
+the GPU.
+
+To use x265 anyway, hide the GPU from the run:
+
+```bash
+CUDA_VISIBLE_DEVICES= python3 ffmpegsrt.py -i movie.mp4 --srt-in movie.srt -b
+```
+
+That hides it from `--device cuda` too, so if you transcribe on the GPU, write the SRT in
+one run and burn it in in the next.
 
 ## How it works
 

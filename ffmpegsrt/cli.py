@@ -120,9 +120,10 @@ def build_parser() -> argparse.ArgumentParser:
     enc.add_argument("--font-size", type=int, default=20, metavar="N",
                      help="subtitle font size (default: 20)")
     enc.add_argument("--crf", type=int, default=20, metavar="N",
-                     help="x265 quality, lower is better (default: 20)")
+                     help="burn-in quality, lower is better (default: 20)")
     enc.add_argument("--preset", default="medium", metavar="NAME",
-                     help="x265 speed preset (default: medium)")
+                     help="x265 speed preset, for burning in without an "
+                          "NVIDIA GPU (default: medium)")
 
     misc = parser.add_argument_group("misc")
     misc.add_argument("--keep-temp", action="store_true",
@@ -224,12 +225,20 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
         if args.burn:
             out_path = Path(args.output) if args.output else _default_output(input_path)
-            _log(f"burn-in  : encoding {out_path} "
-                 f"(x265 10-bit crf {args.crf}, preset {args.preset})")
+            problem = media.gpu_problem(working_video)
+            if problem:
+                _log(f"burn-in  : encoding {out_path} on cpu "
+                     f"(x265 10-bit crf {args.crf}, preset {args.preset})")
+                _log(f"           GPU not used: {problem}")
+            else:
+                _log(f"burn-in  : encoding {out_path} on gpu "
+                     f"(nvenc 10-bit qp {args.crf})")
+                if args.preset != parser.get_default("preset"):
+                    _log("           note: --preset only applies to x265")
             media.burn_in(
                 working_video, srt_path, out_path,
                 font=args.font, font_size=args.font_size,
-                crf=args.crf, preset=args.preset,
+                crf=args.crf, preset=args.preset, gpu=not problem,
             )
             size_mb = out_path.stat().st_size / 1_048_576
             _log(f"video    : {out_path}  ({size_mb:.1f} MB)")

@@ -21,7 +21,7 @@ The shell pair drives the whole pipeline over user-supplied media and asserts on
 
 ## Change and Verify
 
-- Changing encoder flags in `media.trim` or `media.burn_in` requires the same change at `test/make_sample.sh:40`; see [Media](../modules/media.md).
+- Changing encoder flags in `media.trim` requires the same change at `test/make_sample.sh:40`; see [Media](../modules/media.md).
 - Adding a target language to the script check means extending the `ranges` dict at `test/run_test.sh:74`.
 - Syntax without running: `bash -n test/make_sample.sh test/run_test.sh`, exit 0.
 - Full run from the repo root: `./test/make_sample.sh path/to/movie.mp4 30 && ./test/run_test.sh ja zh_cn`. Needs ffmpeg with libx265 and libass, `pip install -r requirements.txt`, kerness built, a `.env` with credentials, and a movie.

@@ -23,8 +23,8 @@ Status: `in progress`. Only `_coerce_lines`, `_numbered` and the stale-build che
 | `ffmpegsrt/translate.py:192` `_coerce_lines` | Returns `None` on wrong length or non-list; unwraps dict items; strips self-numbering. **The desync guard.** |
 | `ffmpegsrt/translate.py:222` `SubtitleTranslator` | `.translate` (`:266`) batches and fills cues; `_translate_batch` (`:332`) is the ladder; `_run_session` (`:395`) seats the three agents; `_direct_fallback` (`:474`) asks for a bare JSON array. |
 | `ffmpegsrt/_vendor.py:29` `ensure_kerness` | Raises `KernessMissing` with the command that fixes it: submodule not checked out, not built, or a stale build (no `Session.add_agent`). The CLI calls it before transcription. |
-| `test/test_units.py:514` `TestCoerceLines` | Length guard, dict shapes, numbering, bracketed sound cues. |
-| `test/test_units.py:600` `TestKernessCheck` | A stale build stops the run before the movie is probed. |
+| `test/test_units.py:533` `TestCoerceLines` | Length guard, dict shapes, numbering, bracketed sound cues. |
+| `test/test_units.py:679` `TestKernessCheck` | A stale build stops the run before the movie is probed. |
 
 ## Local Conventions
 

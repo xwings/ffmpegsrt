@@ -23,9 +23,9 @@ and retain cross-owner constraints and verification evidence.
 | --- | --- |
 | Purpose | Transcribe a film locally, translate the cues, write an SRT and/or burn it in. Usage examples: `ffmpegsrt/cli.py:19`. |
 | Languages | Python (`ffmpegsrt/`, `test/test_units.py`); bash (`test/*.sh`); YAML+Markdown gameplan (`harness/`). |
-| Runtime | Observed 3.10+ (PEP 604 unions; `test/test_units.py:292`). Undeclared; run here on 3.13. |
-| Dependencies | `requirements.txt`: `faster-whisper>=1.2`. Kerness: Rust submodule `vendor/kerness`, built with pip (rustc 1.88+, see Translate). Optional CUDA 12 wheels for `--device cuda`. |
-| Tools, platform | `ffmpeg`/`ffprobe` on `PATH` (`ffmpegsrt/media.py:43`) with libx265 and libass. Linux, macOS, WSL2 observed; Windows untested. |
+| Runtime | Observed 3.10+ (PEP 604 unions; `test/test_units.py:294`). Undeclared; run here on 3.13. |
+| Dependencies | `requirements.txt`: `faster-whisper>=1.2`, `av<19` (see Transcribe). Kerness: Rust submodule `vendor/kerness`, built with pip (rustc 1.88+, see Translate). Optional CUDA 12 wheels for `--device cuda`. |
+| Tools, platform | `ffmpeg`/`ffprobe` on `PATH` (`ffmpegsrt/media.py:55`) with libx265 and libass; burn-in uses `hevc_nvenc` when an NVIDIA GPU can encode the film. Linux, macOS, WSL2 observed; Windows untested. |
 | Build | None; run `ffmpegsrt.py` from the checkout. No pyproject or CI. |
 | Non-goals | No cue merging, splitting or reordering once `transcribe()` has returned; no speaker labels or stream selection. |
 
@@ -40,16 +40,16 @@ probe/trim -> (read_srt+shift_and_clip | extract_audio -> transcribe) -> classif
 
 - **Cue contract.** A `Cue` (`ffmpegsrt/srt.py:16`) is timed against the picture. [Transcribe](ARCHITECTURE/modules/transcribe.md) decides where cues begin, end and split; nothing downstream may add, drop, merge or reorder them. Translation rejects a wrong-length result (`ffmpegsrt/translate.py:192`).
 - **Dependencies.** `cli` imports everything; `translate` uses `sound`, `config`, `langs`, `srt`; `transcribe` uses `sound` and `srt`; `sound` uses `srt`; `srt.py` has no project imports.
-- **Order** (`ffmpegsrt/cli.py:169`, `:205`): credentials and the kerness build are checked before transcription; with `-s`, the source transcript is written before translation so `--srt-in` resumes it.
+- **Order** (`ffmpegsrt/cli.py:170`, `:206`): credentials and the kerness build are checked before transcription; with `-s`, the source transcript is written before translation so `--srt-in` resumes it.
 - **Trust.** Only translation touches the network. Keys come from flags, env or gitignored `.env`, redacted in `LLMConfig.__repr__`. ffmpeg runs from argv lists, never a shell.
-- **Failures** raise `FfmpegSrtError` and print one line (`ffmpegsrt/cli.py:364`); an exhausted translation batch keeps source text.
+- **Failures** raise `FfmpegSrtError` and print one line (`ffmpegsrt/cli.py:373`); an exhausted translation batch keeps source text.
 
 ## Code Conventions
 
 | Area | Convention (observed unless noted) |
 | --- | --- |
 | Layout, naming | One flat module per stage in `ffmpegsrt/`; `snake_case` files and functions, `CapWords` dataclasses, `_underscore` private helpers. `vendor/kerness`: bump the pin, never edit. |
-| Typing | `from __future__ import annotations`; PEP 604 unions; keyword-only options after `*` (`ffmpegsrt/media.py:104`). |
+| Typing | `from __future__ import annotations`; PEP 604 unions; keyword-only options after `*` (`ffmpegsrt/media.py:116`). |
 | Errors, output | One `FfmpegSrtError` subclass per module; messages name the fix. Progress goes to stderr via `cli._log`; no `logging`. |
 | Comments, tests | Docstrings and `#:` notes explain *why*. Plain `unittest`, one file, one class per subject. No formatter or linter. |
 | Project rules (required) | **Never invent a sound** (`ffmpegsrt/sound.py:10`). **Never widen the cue contract silently**: document cue count or order changes in [Translate](ARCHITECTURE/modules/translate.md) first. **Never commit a credential**: `.env*` is gitignored. |
@@ -58,7 +58,7 @@ probe/trim -> (read_srt+shift_and_clip | extract_audio -> transcribe) -> classif
 
 | Change/check | Command and working directory | Prerequisites / pass evidence |
 | --- | --- | --- |
-| Any Python change | `python3 test/test_units.py` (repo root) | Nothing external. 60 tests, exit 0, `OK`. |
+| Any Python change | `python3 test/test_units.py` (repo root) | Nothing external. 62 tests, exit 0, `OK`; one is skipped without faster-whisper. |
 | CLI wiring | `python3 ffmpegsrt.py --help && python3 ffmpegsrt.py --version` | Exit 0; `ffmpegsrt 0.1.0`. |
 | ffmpeg path, no network | Synthetic runs in [CLI](ARCHITECTURE/modules/cli.md#verification), [Media](ARCHITECTURE/modules/media.md#verification) | `ffmpeg` on PATH. |
 | Shell scripts | `bash -n test/make_sample.sh test/run_test.sh` | Exit 0. |

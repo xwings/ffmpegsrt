@@ -24,7 +24,7 @@ Status: `done`. Evidence: `TestConfig` (6 tests) and `TestLanguages` (5) pass, i
 | `ffmpegsrt/config.py:71` `LLMConfig` | `api_base`, `api_key`, `model`; `__repr__` redacts the key. |
 | `ffmpegsrt/config.py:85` `resolve_llm_config` | Flag, then env, then dotenv; every missing value reported together with its flag and variable name. |
 | `ffmpegsrt/langs.py:15` `Language`, `:32` `_register`, `:66` `resolve` | Frozen `(code, name)`; first registration wins; unknown 2 to 3 letter codes pass through. |
-| `test/test_units.py:422` `TestLanguages`, `:446` `TestConfig` | Alias table; credential resolution with env and `PROJECT_ROOT` patched out. |
+| `test/test_units.py:441` `TestLanguages`, `:465` `TestConfig` | Alias table; credential resolution with env and `PROJECT_ROOT` patched out. |
 
 ## Local Conventions
 
